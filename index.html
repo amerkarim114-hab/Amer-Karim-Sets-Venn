@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amer Karim — Sets and Venn Diagrams</title>
+<style>
+:root{--bg:#0f1117;--card:#171a23;--line:#2a2f3d;--txt:#e8eaf0;--dim:#9aa3b5;--acc:#4da3ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:26px 20px 8px;max-width:920px;margin:0 auto}
+h1{font-size:22px;margin:0 0 6px}
+header p{color:var(--dim);margin:0;font-size:14px}
+main{max-width:920px;margin:0 auto;padding:10px 20px 40px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card h2{font-size:16px;margin:0 0 4px}
+.hint{color:var(--dim);font-size:13px;margin:0 0 12px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:8px}
+label{display:flex;flex-direction:column;font-size:13px;color:var(--dim);gap:4px}
+input,select{background:#0d1017;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:8px 10px;font-size:15px;width:130px}
+input.wide{width:220px}
+button{background:var(--acc);color:#08101c;border:0;border-radius:8px;padding:9px 16px;font-weight:600;cursor:pointer}
+.out{margin-top:12px;font-size:15px}
+.out table{border-collapse:collapse;width:100%}
+.out td{padding:5px 8px;border-bottom:1px solid var(--line)}
+.out td:first-child{color:var(--dim);width:42%}
+.err{color:#ff8a8a}
+footer{max-width:920px;margin:0 auto;padding:0 20px 30px;color:var(--dim);font-size:13px}
+canvas{width:100%;max-width:840px;background:#0d1017;border:1px solid #2a2f3d;border-radius:10px;display:block;margin-top:12px}
+textarea{background:#0d1017;border:1px solid #2a2f3d;color:#e8eaf0;border-radius:8px;padding:8px 10px;font:15px/1.5 ui-monospace,Menlo,monospace;width:100%;max-width:340px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Sets and Venn Diagrams</h1>
+  <p>Two and three set Venn diagrams with the counts in every region, set operations, subsets and power set sizes. Built by Amer Karim for Thanawiya algebra.</p>
+</header>
+<main>
+  <section class="card">
+    <h2>1. Two sets</h2>
+    <p class="hint">Members of A, B and, if you have one, the universal set.</p>
+    <div class="row">
+      <label>A<input id="sA" class="wide" type="text" value="1, 2, 3, 4"></label>
+      <label>B<input id="sB" class="wide" type="text" value="3, 4, 5"></label>
+      <label>Universal set (optional)<input id="sU" class="wide" type="text" value="1, 2, 3, 4, 5, 6"></label>
+      <button id="btnVenn2">Draw it</button>
+    </div>
+    <div class="out" id="outVenn2"></div>
+    <canvas id="plot2" width="840" height="360"></canvas>
+  </section>
+  <section class="card">
+    <h2>2. Three sets</h2>
+    <p class="hint">Members of A, B, C and the universal set.</p>
+    <div class="row">
+      <label>A<input id="sA3" class="wide" type="text" value="1, 2, 3, 4"></label>
+      <label>B<input id="sB3" class="wide" type="text" value="3, 4, 5"></label>
+      <label>C<input id="sC3" class="wide" type="text" value="4, 5, 6"></label>
+      <label>Universal set (optional)<input id="sU3" class="wide" type="text" value="1, 2, 3, 4, 5, 6, 7, 8"></label>
+      <button id="btnVenn3">Draw it</button>
+    </div>
+    <div class="out" id="outVenn3"></div>
+    <canvas id="plot3" width="840" height="400"></canvas>
+  </section>
+  <section class="card">
+    <h2>3. One operation on A and B</h2>
+    <p class="hint">Uses the A and B from the first box.</p>
+    <div class="row">
+      <label>Operation<select id="opsel"><option value="union">A ∪ B, union</option><option value="inter">A ∩ B, intersection</option><option value="diff">A − B, A without B</option><option value="sym">A △ B, in one but not both</option></select></label>
+      <button id="btnOp">Work it out</button>
+    </div>
+    <div class="out" id="outOp"></div>
+  </section>
+  <section class="card">
+    <h2>4. Relations and sizes</h2>
+    <p class="hint">Uses the A and B from the first box.</p>
+    <div class="row">
+      <button id="btnRel">Check them</button>
+    </div>
+    <div class="out" id="outRel"></div>
+  </section>
+</main>
+<footer>Amer Karim · sets and Venn diagrams · type members separated by commas, with or without braces. Duplicates are dropped. The universal set is optional; when you give it, the tool checks that every region adds up to it.</footer>
+<script src="lib.js"></script>
+<script>
+function $(id){ return document.getElementById(id); }
+function num(id){ var v = $(id).value; if (String(v).trim() === '') return NaN; return Number(v); }
+function fmt(v, dp){
+  if (v === null || v === undefined || !isFinite(v)) return '—';
+  var p = Math.pow(10, dp === undefined ? 4 : dp), r = Math.round(v * p) / p;
+  if (Object.is(r, -0)) r = 0;
+  return String(r);
+}
+function table(el, pairs){
+  var h = '<table>';
+  for (var i = 0; i < pairs.length; i++) h += '<tr><td>' + pairs[i][0] + '</td><td>' + pairs[i][1] + '</td></tr>';
+  el.innerHTML = h + '</table>';
+}
+function fail(el, m){ el.innerHTML = '<span class="err">' + m + '</span>'; }
+
+function count(rows){ return rows.length; }
+function venn2Draw(a, b){
+  var c = $('plot2'); if (!c || !c.getContext) return;
+  var g = c.getContext('2d'), W = 840, H = 360;
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = '#4da3ff'; g.lineWidth = 2; g.fillStyle = 'rgba(77,163,255,0.13)';
+  g.beginPath(); g.arc(340, 180, 120, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.strokeStyle = '#fbbf24'; g.fillStyle = 'rgba(251,191,36,0.13)';
+  g.beginPath(); g.arc(500, 180, 120, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.fillStyle = '#e8eaf0'; g.font = 'bold 20px system-ui';
+  g.fillText(String(a.aOnly.length), 285, 188);
+  g.fillText(String(a.both.length), 412, 188);
+  g.fillText(String(a.bOnly.length), 540, 188);
+  g.font = '14px system-ui'; g.fillStyle = '#9aa3b5';
+  g.fillText('A', 240, 70); g.fillText('B', 590, 70);
+  if (a.hasUniversal) { g.fillText('outside both: ' + a.neither.length, 60, 320); }
+}
+function venn3Draw(v){
+  var c = $('plot3'); if (!c || !c.getContext) return;
+  var g = c.getContext('2d'), W = 840, H = 400;
+  g.clearRect(0, 0, W, H);
+  var circles = [{ x: 360, y: 150, col: '#4da3ff' }, { x: 480, y: 150, col: '#fbbf24' }, { x: 420, y: 250, col: '#a78bfa' }];
+  for (var i = 0; i < 3; i++) {
+    g.strokeStyle = circles[i].col; g.lineWidth = 2;
+    g.beginPath(); g.arc(circles[i].x, circles[i].y, 110, 0, Math.PI * 2); g.stroke();
+  }
+  g.fillStyle = '#e8eaf0'; g.font = 'bold 18px system-ui';
+  g.fillText(String(v.aOnly.length), 320, 120);
+  g.fillText(String(v.bOnly.length), 520, 120);
+  g.fillText(String(v.cOnly.length), 420, 330);
+  g.fillText(String(v.ab.length), 420, 120);
+  g.fillText(String(v.ac.length), 345, 235);
+  g.fillText(String(v.bc.length), 495, 235);
+  g.fillText(String(v.abc.length), 420, 190);
+  g.font = '14px system-ui'; g.fillStyle = '#9aa3b5';
+  g.fillText('A', 260, 60); g.fillText('B', 580, 60); g.fillText('C', 420, 380);
+  if (v.hasUniversal) g.fillText('outside all three: ' + v.neither.length, 60, 60);
+}
+$('btnVenn2').onclick = function(){
+  var A = SetsLib.parseSet(String($('sA').value)), B = SetsLib.parseSet(String($('sB').value));
+  var U = SetsLib.parseSet(String($('sU').value));
+  if (!A.length && !B.length) { fail($('outVenn2'), 'Type the members of A or B first.'); return; }
+  var v = SetsLib.venn2(A, B, U.length ? U : null);
+  var rows = [
+    ['A only', SetsLib.setText(v.aOnly) + '  (' + v.aOnly.length + ')'],
+    ['In both', SetsLib.setText(v.both) + '  (' + v.both.length + ')'],
+    ['B only', SetsLib.setText(v.bOnly) + '  (' + v.bOnly.length + ')']
+  ];
+  if (v.hasUniversal) {
+    rows.push(['In neither', SetsLib.setText(v.neither) + '  (' + v.neither.length + ')']);
+    rows.push(['Do the four regions add up?', v.checks.total + ' of ' + v.checks.universal + (v.checks.total === v.checks.universal ? ' — yes' : ' — no, check the universal set')]);
+  }
+  rows.push(['Union A ∪ B', SetsLib.setText(SetsLib.union(A, B))]);
+  table($('outVenn2'), rows);
+  venn2Draw(v, null);
+};
+$('btnVenn3').onclick = function(){
+  var A = SetsLib.parseSet(String($('sA3').value)), B = SetsLib.parseSet(String($('sB3').value)), C = SetsLib.parseSet(String($('sC3').value));
+  var U = SetsLib.parseSet(String($('sU3').value));
+  if (!A.length && !B.length && !C.length) { fail($('outVenn3'), 'Type the members of A, B or C first.'); return; }
+  var v = SetsLib.venn3(A, B, C, U.length ? U : null);
+  var rows = [
+    ['Only A', SetsLib.setText(v.aOnly) + '  (' + v.aOnly.length + ')'],
+    ['Only B', SetsLib.setText(v.bOnly) + '  (' + v.bOnly.length + ')'],
+    ['Only C', SetsLib.setText(v.cOnly) + '  (' + v.cOnly.length + ')'],
+    ['A and B, not C', SetsLib.setText(v.ab) + '  (' + v.ab.length + ')'],
+    ['A and C, not B', SetsLib.setText(v.ac) + '  (' + v.ac.length + ')'],
+    ['B and C, not A', SetsLib.setText(v.bc) + '  (' + v.bc.length + ')'],
+    ['All three', SetsLib.setText(v.abc) + '  (' + v.abc.length + ')']
+  ];
+  if (v.hasUniversal) rows.push(['Do the regions add up?', v.total + ' of ' + v.universal + (v.total === v.universal ? ' — yes' : ' — no, check the universal set')]);
+  table($('outVenn3'), rows);
+  venn3Draw(v);
+};
+$('btnOp').onclick = function(){
+  var A = SetsLib.parseSet(String($('sA').value)), B = SetsLib.parseSet(String($('sB').value));
+  var op = String($('opsel').value);
+  var res = SetsLib.apply(A, B, op);
+  var names = { union: 'A ∪ B', inter: 'A ∩ B', diff: 'A − B', sym: 'A △ B' };
+  table($('outOp'), [
+    ['Operation', names[op] || op],
+    ['Result', SetsLib.setText(res)],
+    ['How many members', String(res.length)],
+    ['A', SetsLib.setText(A) + '  (' + A.length + ')'],
+    ['B', SetsLib.setText(B) + '  (' + B.length + ')']
+  ]);
+};
+$('btnRel').onclick = function(){
+  var A = SetsLib.parseSet(String($('sA').value)), B = SetsLib.parseSet(String($('sB').value));
+  var rows = [
+    ['A ⊆ B', SetsLib.isSubset(A, B) ? 'yes' : 'no'],
+    ['B ⊆ A', SetsLib.isSubset(B, A) ? 'yes' : 'no'],
+    ['A = B', SetsLib.equal(A, B) ? 'yes' : 'no'],
+    ['A and B share nothing', SetsLib.disjoint(A, B) ? 'yes' : 'no, they share ' + SetsLib.setText(SetsLib.inter(A, B))],
+    ['Number of subsets of A', String(SetsLib.powerSetCount(A.length))],
+    ['Number of subsets of B', String(SetsLib.powerSetCount(B.length))]
+  ];
+  table($('outRel'), rows);
+};
+$('btnVenn2').onclick(); $('btnVenn3').onclick(); $('btnOp').onclick(); $('btnRel').onclick();
+
+</script>
+</body>
+</html>

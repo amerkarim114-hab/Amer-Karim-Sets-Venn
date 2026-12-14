@@ -1,77 +1,150 @@
+/**
+ * Sets and Venn regions: members are plain strings, compared exactly.
+ * No page code and no expression evaluation here; a set is split on commas, semicolons
+ * or runs of spaces, with braces allowed, and duplicates dropped in the order given.
+ */
 (function (root, factory) {
-  var api = factory();
+  const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
-  root.SetsLib = api;
+  else root.SetsLib = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   function parseSet(text) {
-    var s = String(text).replace(/[{}]/g, ' ').trim();
-    if (s === '') return [];
-    var parts = s.split(/[,;]+|\s{2,}/), out = [], i;
-    for (i = 0; i < parts.length; i++) {
-      var t = String(parts[i]).trim();
-      if (t === '') continue;
-      if (out.indexOf(t) === -1) out.push(t);
+    const cleaned = String(text === undefined || text === null ? '' : text)
+      .replace(/[{}]/g, ' ')
+      .trim();
+    if (cleaned === '') return [];
+    const parts = cleaned.split(/[,;]+|\s{2,}/);
+    const out = [];
+    for (const part of parts) {
+      const member = String(part).trim();
+      if (member === '') continue;
+      if (out.indexOf(member) === -1) out.push(member);
     }
     return out;
   }
 
-  function has(a, v) { return a.indexOf(v) !== -1; }
-  function union(a, b) { var out = a.slice(), i; for (i = 0; i < b.length; i++) if (!has(out, b[i])) out.push(b[i]); return out; }
-  function inter(a, b) { var out = [], i; for (i = 0; i < a.length; i++) if (has(b, a[i])) out.push(a[i]); return out; }
-  function diff(a, b) { var out = [], i; for (i = 0; i < a.length; i++) if (!has(b, a[i])) out.push(a[i]); return out; }
-  function sym(a, b) { return union(diff(a, b), diff(b, a)); }
-  function complement(a, u) { return diff(u, a); }
-  function isSubset(a, b) { var i; for (i = 0; i < a.length; i++) if (!has(b, a[i])) return false; return true; }
-  function equal(a, b) { return isSubset(a, b) && isSubset(b, a); }
-  function disjoint(a, b) { return inter(a, b).length === 0; }
-  function powerSetCount(n) { return Math.pow(2, n); }
+  const has = (set, member) => set.indexOf(member) !== -1;
 
-  function venn2(A, B, U) {
-    var both = inter(A, B), aOnly = diff(A, B), bOnly = diff(B, A);
-    var out = { both: both, aOnly: aOnly, bOnly: bOnly, hasUniversal: !!U };
-    if (U) {
-      out.neither = diff(U, union(A, B));
-      out.outside = out.neither;
-      out.checks = {
-        union: union(A, B).length,
-        total: aOnly.length + both.length + bOnly.length + out.neither.length,
-        universal: U.length
+  function union(a, b) {
+    const out = a.slice();
+    for (const member of b) if (!has(out, member)) out.push(member);
+    return out;
+  }
+
+  function inter(a, b) {
+    return a.filter(member => has(b, member));
+  }
+
+  function diff(a, b) {
+    return a.filter(member => !has(b, member));
+  }
+
+  function sym(a, b) {
+    return union(diff(a, b), diff(b, a));
+  }
+
+  function complement(a, universal) {
+    return diff(universal, a);
+  }
+
+  const isSubset = (a, b) => a.every(member => has(b, member));
+  const equal = (a, b) => isSubset(a, b) && isSubset(b, a);
+  const disjoint = (a, b) => inter(a, b).length === 0;
+  const powerSetCount = n => Math.pow(2, n);
+
+  /** The three regions of two circles, and the fourth when a universal set is given. */
+  function venn2(a, b, universal) {
+    const both = inter(a, b);
+    const aOnly = diff(a, b);
+    const bOnly = diff(b, a);
+    const out = { aOnly, both, bOnly, hasUniversal: Array.isArray(universal) && universal.length > 0 };
+    if (out.hasUniversal) {
+      out.neither = diff(universal, union(a, b));
+      out.total = aOnly.length + both.length + bOnly.length + out.neither.length;
+      out.universalSize = universal.length;
+    }
+    return out;
+  }
+
+  /** The seven regions of three circles, and the eighth when a universal set is given. */
+  function venn3(a, b, c, universal) {
+    const abc = inter(inter(a, b), c);
+    const ab = diff(inter(a, b), c);
+    const ac = diff(inter(a, c), b);
+    const bc = diff(inter(b, c), a);
+    const aOnly = diff(diff(a, b), c);
+    const bOnly = diff(diff(b, a), c);
+    const cOnly = diff(diff(c, a), b);
+    const out = {
+      abc, ab, ac, bc, aOnly, bOnly, cOnly,
+      hasUniversal: Array.isArray(universal) && universal.length > 0
+    };
+    out.inside = abc.length + ab.length + ac.length + bc.length + aOnly.length + bOnly.length + cOnly.length;
+    if (out.hasUniversal) {
+      out.neither = diff(universal, union(union(a, b), c));
+      out.total = out.inside + out.neither.length;
+      out.universalSize = universal.length;
+    }
+    return out;
+  }
+
+  const setText = a => `{${a.join(', ')}}`;
+
+  function apply(a, b, operation) {
+    if (operation === 'union') return union(a, b);
+    if (operation === 'inter') return inter(a, b);
+    if (operation === 'diff') return diff(a, b);
+    if (operation === 'sym') return sym(a, b);
+    throw new RangeError('UNKNOWN_OPERATION');
+  }
+
+  /** One entry point for every language: mode plus set arguments in, members or numbers out. */
+  function calculate(mode, args) {
+    if (!Array.isArray(args)) throw new RangeError('INVALID_INPUT');
+    const sets = args.map(parseSet);
+    if (mode === 'union' || mode === 'inter' || mode === 'diff' || mode === 'sym') {
+      if (sets.length !== 2) throw new RangeError('INVALID_INPUT');
+      return { members: apply(sets[0], sets[1], mode) };
+    }
+    if (mode === 'count2') {
+      if (sets.length < 2 || sets.length > 3) throw new RangeError('INVALID_INPUT');
+      const regions = venn2(sets[0], sets[1], sets[2] || []);
+      const values = [regions.aOnly.length, regions.both.length, regions.bOnly.length,
+        union(sets[0], sets[1]).length];
+      if (regions.hasUniversal) values.push(regions.neither.length, regions.total, regions.universalSize);
+      return { numbers: values };
+    }
+    if (mode === 'count3') {
+      if (sets.length < 3 || sets.length > 4) throw new RangeError('INVALID_INPUT');
+      const regions = venn3(sets[0], sets[1], sets[2], sets[3] || []);
+      const values = [regions.aOnly.length, regions.bOnly.length, regions.cOnly.length,
+        regions.ab.length, regions.ac.length, regions.bc.length, regions.abc.length];
+      if (regions.hasUniversal) values.push(regions.neither.length, regions.total, regions.universalSize);
+      return { numbers: values };
+    }
+    if (mode === 'rel') {
+      if (sets.length !== 2) throw new RangeError('INVALID_INPUT');
+      const [a, b] = sets;
+      return {
+        numbers: [
+          isSubset(a, b) ? 1 : 0,
+          equal(a, b) ? 1 : 0,
+          disjoint(a, b) ? 1 : 0,
+          union(a, b).length,
+          inter(a, b).length,
+          sym(a, b).length
+        ]
       };
     }
-    return out;
-  }
-
-  function venn3(A, B, C, U) {
-    var abc = inter(inter(A, B), C);
-    var ab = diff(inter(A, B), C);
-    var ac = diff(inter(A, C), B);
-    var bc = diff(inter(B, C), A);
-    var aOnly = diff(diff(A, B), C);
-    var bOnly = diff(diff(B, A), C);
-    var cOnly = diff(diff(C, A), B);
-    var out = { abc: abc, ab: ab, ac: ac, bc: bc, aOnly: aOnly, bOnly: bOnly, cOnly: cOnly, hasUniversal: !!U };
-    out.sum = abc.length + ab.length + ac.length + bc.length + aOnly.length + bOnly.length + cOnly.length;
-    if (U) {
-      out.neither = diff(U, union(union(A, B), C));
-      out.total = out.sum + out.neither.length;
-      out.universal = U.length;
+    if (mode === 'power') {
+      if (sets.length !== 1) throw new RangeError('INVALID_INPUT');
+      return { numbers: [sets[0].length, powerSetCount(sets[0].length)] };
     }
-    return out;
-  }
-
-  function setText(a) { return '{' + a.join(', ') + '}'; }
-
-  function apply(a, b, op) {
-    if (op === 'union') return union(a, b);
-    if (op === 'inter') return inter(a, b);
-    if (op === 'diff') return diff(a, b);
-    if (op === 'sym') return sym(a, b);
-    return [];
+    throw new RangeError('UNKNOWN_MODE');
   }
 
   return {
-    parseSet: parseSet, union: union, inter: inter, diff: diff, sym: sym, complement: complement,
-    isSubset: isSubset, equal: equal, disjoint: disjoint, powerSetCount: powerSetCount,
-    venn2: venn2, venn3: venn3, setText: setText, apply: apply
+    parseSet, union, inter, diff, sym, complement, isSubset, equal, disjoint,
+    powerSetCount, venn2, venn3, setText, apply, calculate
   };
 });

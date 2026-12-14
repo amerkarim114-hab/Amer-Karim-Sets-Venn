@@ -1,0 +1,12 @@
+{
+  "name": "amer-karim-sets-venn",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Two and three set Venn diagrams with region counts, set operations and power set sizes, by Amer Karim",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test",
+    "verify": "python3 verify.py"
+  },
+  "author": "Amer Karim"
+}
